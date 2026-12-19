@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دفتر برداشت‌های بانکی</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial;background:#f2f5f8;color:#152238}
+header{background:#123d32;color:white;padding:22px 18px;border-radius:0 0 22px 22px}
+h1{font-size:21px;margin:0 0 8px}header p{margin:0;color:#d4e8df;font-size:13px}
+main{padding:16px;max-width:680px;margin:auto}.panel{background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 16px #1322380d}
+label{display:block;font-size:13px;margin:10px 0 6px}input,textarea{width:100%;padding:12px;border:1px solid #d5dde5;border-radius:10px;font:inherit;background:#fbfcfd}
+button{border:0;border-radius:10px;padding:12px 14px;font:inherit;cursor:pointer;background:#15533f;color:white;margin-top:12px}
+button.secondary{background:#e5eee9;color:#15533f}button.danger{background:#fff0f0;color:#a52a2a}
+.stats{display:flex;gap:10px}.stat{flex:1;background:#e8f1ec;border-radius:12px;padding:12px}.stat small{display:block;color:#567;margin-bottom:6px}.stat strong{font-size:17px}
+.entry{border:1px solid #e4e9ed;border-radius:12px;padding:12px;margin:10px 0}.entry strong{display:block;margin-bottom:5px}.muted{font-size:12px;color:#64748b}
+.actions{display:flex;gap:7px;flex-wrap:wrap}.actions button{font-size:12px;padding:8px 10px}
+</style>
+</head>
+<body>
+<header><h1>دفتر برداشت‌های بانکی</h1><p>ثبت و نگهداری آفلاین هزینه‌ها روی همین گوشی</p></header>
+<main>
+<section class="panel stats"><div class="stat"><small>جمع ثبت‌ها</small><strong id="sum">۰</strong></div><div class="stat"><small>تعداد تراکنش‌ها</small><strong id="count">۰</strong></div></section>
+<section class="panel">
+<h3>ثبت برداشت جدید</h3>
+<label>مبلغ برداشت (تومان)</label><input id="amount" inputmode="numeric" placeholder="مثلاً 250000">
+<label>تاریخ</label><input id="date" type="date">
+<label>شرح / محل هزینه‌کرد</label><input id="desc" placeholder="مثلاً خرید لوازم یا پرداخت فروشگاه">
+<label>متن پیامک (اختیاری)</label><textarea id="sms" rows="2" placeholder="متن پیامک بانکی را اینجا بچسبان"></textarea>
+<label>توضیحات تکمیلی (اختیاری)</label><textarea id="note" rows="2"></textarea>
+<button onclick="save()">ثبت تراکنش</button>
+<button class="secondary" onclick="backup()">خروجی پشتیبان JSON</button>
+<label>بازیابی پشتیبان JSON</label><input type="file" id="restore" accept=".json,application/json" onchange="restoreFile(event)">
+</section>
+<section class="panel"><h3>تراکنش‌ها</h3><input id="search" placeholder="جست‌وجو در شرح و پیامک" oninput="render()"><div id="list"></div></section>
+</main>
+<script>
+const KEY='bank_expense_book_v1';let rows=JSON.parse(localStorage.getItem(KEY)||'[]'),editing=null;
+function persist(){localStorage.setItem(KEY,JSON.stringify(rows));render()}
+function save(){let amount=document.getElementById('amount').value.replace(/[^0-9]/g,'');let date=document.getElementById('date').value;let desc=document.getElementById('desc').value.trim();if(!amount||!date||!desc){alert('مبلغ، تاریخ و شرح را وارد کن.');return}
+let r={id:editing||Date.now(),amount:Number(amount),date,desc,sms:document.getElementById('sms').value,note:document.getElementById('note').value};
+if(editing)rows=rows.map(x=>x.id===editing?r:x);else rows.unshift(r);editing=null;['amount','date','desc','sms','note'].forEach(x=>document.getElementById(x).value='');persist()}
+function render(){let q=document.getElementById('search').value.toLowerCase();let filtered=rows.filter(x=>(x.desc+x.sms+x.note+x.date).toLowerCase().includes(q));document.getElementById('list').innerHTML=filtered.map(x=>`<div class="entry"><strong>${esc(x.desc)} — ${Number(x.amount).toLocaleString('fa-IR')} تومان</strong><div class="muted">${esc(x.date)}</div>${x.note?'<p>'+esc(x.note)+'</p>':''}${x.sms?'<p class="muted">'+esc(x.sms)+'</p>':''}<div class="actions"><button class="secondary" onclick="edit(${x.id})">ویرایش</button><button class="danger" onclick="del(${x.id})">حذف</button></div></div>`).join('')||'<p class="muted">هنوز تراکنشی ثبت نشده.</p>';document.getElementById('sum').textContent=rows.reduce((s,x)=>s+x.amount,0).toLocaleString('fa-IR');document.getElementById('count').textContent=rows.length.toLocaleString('fa-IR')}
+function edit(id){let x=rows.find(x=>x.id===id);editing=id;for(let k of ['amount','date','desc','sms','note'])document.getElementById(k).value=x[k]??'';window.scrollTo(0,0)}
+function del(id){if(confirm('این تراکنش حذف شود؟')){rows=rows.filter(x=>x.id!==id);persist()}}
+function backup(){let b=new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='bank-expense-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function restoreFile(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!Array.isArray(x))throw 0;if(confirm('اطلاعات فعلی با فایل جایگزین شود؟')){rows=x;persist()}}catch{alert('فایل پشتیبان معتبر نیست')}};r.readAsText(f)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+render();
+</script>
+</body></html>
